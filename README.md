@@ -20,7 +20,7 @@ conversation.
 
 | Tool | What it does |
 |---|---|
-| `slice_model` | Slices an STL file into a G-code file. Layers: `layers` (`planar` or `conical`) and `cone_angle` (degrees, 5 to 85 either way). Settings: `engine` (PrusaSlicer, CuraEngine, OrcaSlicer), `layer_height`, `first_layer_height`, `perimeters`, `infill_density`, `infill_pattern`, `nozzle_temp`, `bed_temp`, `brim_width`, `supports` |
+| `slice_model` | Slices an STL file into a G-code file. Layers: `layers` (`planar` or `conical`) and `cone_angle` (degrees, 5 to 85 either way). Settings: `engine` (PrusaSlicer, CuraEngine, OrcaSlicer), `layer_height`, `first_layer_height`, `perimeters`, `infill_density`, `infill_pattern`, `nozzle_temp`, `bed_temp`, `brim_width`, `supports`, `bed_origin` |
 | `slicer_settings` | Describes the settings, the key kinds, the limits and where pricing is |
 
 ## Price
@@ -84,13 +84,16 @@ to you:
 - **Start and end G-code.** The file opens with the engine's generic start:
   heat, home (`G28`), lift the nozzle. It has no bed levelling and nothing
   specific to your printer. Replace it with the start and end G-code from your
-  own slicer's printer profile. The generic end homes X without lifting the
-  nozzle first, which can hit a conical print whose middle is taller than its
-  edge.
+  own slicer's printer profile. Conical layers can end beside a taller part of
+  the print, so your end G-code must lift the nozzle above the part before it
+  moves sideways, as the generic one does.
 - **Position on the bed.** The STL's X and Y are used as bed coordinates. A
-  model centred on 0,0 is sliced half off the bed, usually without an error, so
-  move it first: to 110,110 for the middle of a 220 x 220 mm bed.
-- **Bed size and height.** Check that the part fits. Only OrcaSlicer with flat
+  model that reaches below 0 in either, such as one centred on 0,0, is refused
+  and not billed. Move it first: to 110,110 for the middle of a 220 x 220 mm
+  bed. If your printer has 0,0 in the middle of its bed, as delta printers do,
+  set `bed_origin` to `center`, and the position is not checked.
+- **Bed size and height.** Check that the part fits: the API does not know how
+  far your bed reaches. Only OrcaSlicer with flat
   layers refuses a part outside its bed, which it takes to be 200 x 200 mm.
 - **Temperatures.** Set `nozzle_temp` and `bed_temp` for your filament.
 

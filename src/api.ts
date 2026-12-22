@@ -24,6 +24,8 @@ export interface SliceSettings {
     layers?: 'planar' | 'conical';
     /** With `layers: 'conical'`: the layers' lean from horizontal, degrees, 5 to 85 either way. */
     cone_angle?: number;
+    /** Where the printer has 0,0. With `corner`, the default, a model below 0 is refused. */
+    bed_origin?: 'corner' | 'center';
 }
 
 export interface SliceRequest {
