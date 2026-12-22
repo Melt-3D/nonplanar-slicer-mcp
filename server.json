@@ -8,12 +8,12 @@
     "url": "https://github.com/Melt-3D/nonplanar-slicer-mcp",
     "source": "github"
   },
-  "version": "0.1.1",
+  "version": "0.1.2",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "@melt3d/nonplanar-slicer-mcp",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "transport": { "type": "stdio" },
       "environmentVariables": [
         {
