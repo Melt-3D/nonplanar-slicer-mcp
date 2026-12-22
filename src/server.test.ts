@@ -126,7 +126,7 @@ test('conical layers are asked for, and their G-code is called nonplanar', async
         const client = await connect(api.url);
         const result = await client.callTool({
             name: 'slice_model',
-            arguments: { model_path: await model(), layers: 'conical', cone_angle: -30 },
+            arguments: { model_path: await model(), layers: 'conical', cone_angle: -30, bed_origin: 'center' },
         });
         assert.equal(result.isError, undefined, text(result));
         assert.match(text(result), /printable nonplanar \(conical\) G-code/);
@@ -134,6 +134,7 @@ test('conical layers are asked for, and their G-code is called nonplanar', async
         const url = new URL(api.seen[0].url, api.url);
         assert.equal(url.searchParams.get('layers'), 'conical');
         assert.equal(url.searchParams.get('cone_angle'), '-30');
+        assert.equal(url.searchParams.get('bed_origin'), 'center');
     } finally {
         api.close();
     }

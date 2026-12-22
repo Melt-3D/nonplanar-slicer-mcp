@@ -12,7 +12,7 @@ import { z } from 'zod';
 import { ApiError, slice } from './api.js';
 import { formatDuration, summarize } from './gcode.js';
 
-export const VERSION = '0.1.2';
+export const VERSION = '0.1.3';
 
 /** The largest model the API takes, once inflated. */
 const MAX_MODEL_BYTES = 100 * 1024 * 1024;
@@ -38,9 +38,13 @@ Layers (optional):
 Printers: any normal 3-axis FDM printer, 0.4 mm nozzle, 1.75 mm filament.
 There is no printer, bed size or start G-code setting, so before printing:
 - Move the STL to where it should print: its X and Y are bed coordinates, and
-  a model centred on 0,0 is sliced half off the bed, usually without an error.
+  a model that reaches below 0, such as one centred on 0,0, is refused. For a
+  printer with 0,0 in the middle of its bed (delta printers), set
+  bed_origin: center; the position is then not checked.
+- Check that the part fits: the API does not know how far the bed reaches.
 - Replace the generic start and end G-code (heat, home, lift; no bed
-  levelling) with the printer's own.
+  levelling) with the printer's own. After conical layers, the end must lift the
+  nozzle above the part before it moves sideways.
 - Conical: nothing checks that the hotend clears the cone. The steepest safe
   cone_angle is atan(h / r): h from the nozzle tip up to the lowest part beside
   it, r how far out that part reaches. Many hotends clear less than 18 degrees,
@@ -61,6 +65,7 @@ Print settings (all optional; left out, the engine's default):
 - nozzle_temp: °C, 0 to 500; bed_temp: °C, 0 to 200
 - brim_width: mm, 0 to 50
 - supports: none or bed (supports from the bed only)
+- bed_origin: corner (default) or center, where the printer has 0,0
 
 Billing: 0.10 EUR per flat slice and 0.20 EUR per conical slice that returns
 G-code; failed slices are free. New accounts start with 1 EUR of free credit;
@@ -120,6 +125,13 @@ export function createServer(config: Config): McpServer {
                 bed_temp: z.number().min(0).max(200).optional().describe('°C'),
                 brim_width: z.number().min(0).max(50).optional().describe('mm'),
                 supports: z.enum(['none', 'bed']).optional(),
+                bed_origin: z
+                    .enum(['corner', 'center'])
+                    .optional()
+                    .describe(
+                        'Where the printer has 0,0: corner (default; a model that reaches below 0 is refused as off ' +
+                            'the bed) or center, for delta printers.',
+                    ),
                 layers: z
                     .enum(['planar', 'conical'])
                     .optional()
