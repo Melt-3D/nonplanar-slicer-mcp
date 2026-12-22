@@ -35,6 +35,23 @@ Layers (optional):
   overhangs that widen upwards; negative inwards. Conical layers need a
   binary STL and take no supports.
 
+Printers: any normal 3-axis FDM printer, 0.4 mm nozzle, 1.75 mm filament.
+There is no printer, bed size or start G-code setting, so before printing:
+- Move the STL to where it should print: its X and Y are bed coordinates, and
+  a model centred on 0,0 is sliced half off the bed, usually without an error.
+- Replace the generic start and end G-code (heat, home, lift; no bed
+  levelling) with the printer's own.
+- Conical: nothing checks that the hotend clears the cone. The steepest safe
+  cone_angle is atan(h / r): h from the nozzle tip up to the lowest part beside
+  it, r how far out that part reaches. Many hotends clear less than 18 degrees,
+  so the default can be too steep. Ask the user to measure.
+
+Overhangs: conical layers print up to about cone_angle + 50 degrees from
+vertical (65 at the default). They do not help with flat shelves and ceilings
+(about 40 degrees of cone), arches, bridges and sideways holes, overhangs in
+the first millimetres above the bed, or anything that starts in mid-air. Use
+flat layers with supports for those.
+
 Print settings (all optional; left out, the engine's default):
 - engine: prusaslicer (default), curaengine or orcaslicer
 - layer_height, first_layer_height: mm, 0.01 to 2 (0.2 is typical)
@@ -45,11 +62,21 @@ Print settings (all optional; left out, the engine's default):
 - brim_width: mm, 0 to 50
 - supports: none or bed (supports from the bed only)
 
-Billing: every slice returns printable G-code and is billed per slice. New
-accounts start with 1 EUR of free credit; after that a payment method is
-needed. Limits per key: 4 slices at once, 120 a minute. A slice that cannot
+Billing: 0.10 EUR per flat slice and 0.20 EUR per conical slice that returns
+G-code; failed slices are free. New accounts start with 1 EUR of free credit;
+after that a payment method is needed. Limits per key: 4 slices at once, 120 a minute. A slice that cannot
 answer within 95 seconds is stopped and not billed.
-Keys and pricing: https://melt3d.eu/api`;
+Keys: a person signs in at https://auth.melt3d.eu/developers in a browser,
+accepts the terms and creates one. Current prices: https://melt3d.eu/api`;
+
+/** What every slice leaves to the user, since the API knows no printer. */
+const BEFORE_PRINTING =
+    "Before printing: replace the generic start and end G-code with the printer's own, and check in a G-code viewer " +
+    "that the part is on the bed (it prints at the STL's own X and Y).";
+
+/** What a conical slice leaves to the user as well. */
+const CONE_CLEARANCE =
+    'The hotend was not checked against the cone: make sure it clears this cone_angle (slicer_settings says how to measure).';
 
 export function createServer(config: Config): McpServer {
     const server = new McpServer(
@@ -60,7 +87,9 @@ export function createServer(config: Config): McpServer {
                 "for FDM 3D printers on Melt3D's servers, in flat layers or in nonplanar conical layers that print " +
                 "overhangs without support. Call slice_model with the STL's path; the G-code is written beside it. " +
                 'For an overhang that would need support, try layers: "conical" (a positive cone_angle for one that ' +
-                'widens upwards). Call slicer_settings to learn the settings, limits and pricing.',
+                'widens upwards), once the user knows their hotend clears that angle: nothing checks it. ' +
+                'Call slicer_settings before the first slice to learn the settings, what the printer needs, ' +
+                'which overhangs conical layers cannot print, limits and pricing.',
         },
     );
 
@@ -102,7 +131,8 @@ export function createServer(config: Config): McpServer {
                     .optional()
                     .describe(
                         'With layers "conical": degrees from horizontal, at least 5 either way (default 15). ' +
-                            'Positive leans the layers outwards, negative inwards.',
+                            'Positive leans the layers outwards, negative inwards. Not checked against the hotend: ' +
+                            'keep it under what the printer clears (slicer_settings says how to measure).',
                     ),
             },
             outputSchema: {
@@ -168,6 +198,8 @@ export function createServer(config: Config): McpServer {
             if (summary.printSeconds !== undefined) lines.push(`Estimated print time: ${formatDuration(summary.printSeconds)}.`);
             if (summary.filamentGrams !== undefined) lines.push(`Filament: ${summary.filamentGrams.toFixed(1)} g.`);
             else if (summary.filamentMeters !== undefined) lines.push(`Filament: ${summary.filamentMeters.toFixed(2)} m.`);
+            lines.push(BEFORE_PRINTING);
+            if (conical) lines.push(CONE_CLEARANCE);
             return {
                 content: [{ type: 'text', text: lines.join('\n') }],
                 structuredContent: {
@@ -187,8 +219,10 @@ export function createServer(config: Config): McpServer {
     server.registerTool(
         'slicer_settings',
         {
-            title: 'Slicer settings, limits and pricing',
-            description: 'Describes the print settings slice_model takes, the API key kinds, limits and where pricing is.',
+            title: 'Slicer settings, printers, limits and pricing',
+            description:
+                'Describes the print settings slice_model takes, which printers the G-code fits, how to check the hotend ' +
+                'clears a cone, which overhangs conical layers cannot print, limits and prices.',
             annotations: { readOnlyHint: true, openWorldHint: false },
         },
         async (): Promise<CallToolResult> => ({ content: [{ type: 'text', text: SETTINGS_HELP }] }),

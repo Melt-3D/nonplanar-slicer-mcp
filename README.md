@@ -23,11 +23,27 @@ conversation.
 | `slice_model` | Slices an STL file into a G-code file. Layers: `layers` (`planar` or `conical`) and `cone_angle` (degrees, 5 to 85 either way). Settings: `engine` (PrusaSlicer, CuraEngine, OrcaSlicer), `layer_height`, `first_layer_height`, `perimeters`, `infill_density`, `infill_pattern`, `nozzle_temp`, `bed_temp`, `brim_width`, `supports` |
 | `slicer_settings` | Describes the settings, the key kinds, the limits and where pricing is |
 
+## Price
+
+| | Per slice |
+|---|---|
+| Flat layers | 0.10 EUR |
+| Conical layers | 0.20 EUR |
+
+New accounts start with 1 EUR of free credit, no card needed: 10 flat slices
+or 5 conical ones. Refused and failed slices are free. Current prices are at
+[melt3d.eu/api](https://melt3d.eu/api#pricing).
+
 ## Getting a key
 
-Create one at [auth.melt3d.eu/developers](https://auth.melt3d.eu/developers).
-Every slice returns printable G-code and is billed per slice. New accounts
-start with 1 EUR of free credit. See the [API terms](https://melt3d.eu/api/terms).
+A person has to do this once, in a browser. There is no API for creating keys.
+
+1. Sign in or create an account at
+   [auth.melt3d.eu/developers](https://auth.melt3d.eu/developers).
+2. Accept the [API terms](https://melt3d.eu/api/terms). The free credit starts
+   here.
+3. Create a key and copy it: it starts with `m3d_live_` and is shown once.
+4. Set it as `MELT3D_API_KEY`, as under Setup.
 
 ## Setup
 
@@ -54,6 +70,93 @@ Claude Desktop, Cursor and other clients that read an `mcpServers` config:
 Then ask, for example: "Slice ~/models/bracket.stl at 0.2 mm layers with 20%
 gyroid infill", or "Slice ~/models/vase.stl in conical layers at 30 degrees so
 its overhang prints without support."
+
+## Which printers it works with
+
+A normal 3-axis FDM printer is fine, for flat and for conical layers. The
+G-code is made of ordinary X, Y, Z and E moves, for a 0.4 mm nozzle and
+1.75 mm filament. In conical layers the bed stays level and Z moves together
+with X and Y. You do not need a Melt3D printer.
+
+There is no printer, bed size or start G-code setting, so four things are up
+to you:
+
+- **Start and end G-code.** The file opens with the engine's generic start:
+  heat, home (`G28`), lift the nozzle. It has no bed levelling and nothing
+  specific to your printer. Replace it with the start and end G-code from your
+  own slicer's printer profile. The generic end homes X without lifting the
+  nozzle first, which can hit a conical print whose middle is taller than its
+  edge.
+- **Position on the bed.** The STL's X and Y are used as bed coordinates. A
+  model centred on 0,0 is sliced half off the bed, usually without an error, so
+  move it first: to 110,110 for the middle of a 220 x 220 mm bed.
+- **Bed size and height.** Check that the part fits. Only OrcaSlicer with flat
+  layers refuses a part outside its bed, which it takes to be 200 x 200 mm.
+- **Temperatures.** Set `nozzle_temp` and `bed_temp` for your filament.
+
+Bambu Lab printers take a sliced 3MF (`.gcode.3mf`) from Bambu Studio. This
+server writes plain `.gcode` only.
+
+## Will the print head clear the cone?
+
+**Nothing checks this for you.** Neither this server nor the API knows your
+hotend, and `cone_angle` accepts up to 85 degrees, far more than a normal
+hotend clears. Measure yours before you print:
+
+- `h`: the height from the nozzle tip up to the lowest part beside it (heater
+  block, silicone sock, fan duct or probe)
+- `r`: how far out from the nozzle that part reaches
+
+The steepest cone that part clears is `atan(h / r)`. Do it for each part and
+take the smallest angle.
+
+| `h` | `r` | Steepest `cone_angle` |
+|---|---|---|
+| 2 mm | 12 mm | 9 degrees |
+| 4 mm | 12 mm | 18 degrees |
+| 8 mm | 12 mm | 33 degrees |
+
+Many hotends clear less than 18 degrees, so the default of 15 can already be
+too steep. A long, pointed nozzle clears more.
+
+## Which overhangs conical layers can print
+
+Leaning the layers by `cone_angle` adds about that many degrees to the
+overhang you can print. Starting from 50 degrees from vertical with flat
+layers:
+
+| `cone_angle` | Overhang, from vertical |
+|---|---|
+| 10 | about 60 degrees |
+| 15 | about 65 degrees |
+| 30 | about 80 degrees |
+| 40 | about 90 degrees (a flat shelf) |
+
+This is geometry, not a print result: material and cooling move it.
+
+Conical layers do not help with:
+
+- **Flat shelves and ceilings.** They need a cone of about 40 degrees, more
+  than a normal hotend clears.
+- **Overhangs that face both ways.** A part gets one cone, around the middle of
+  its footprint. A positive angle helps undersides that face away from the
+  middle and makes those that face it worse; a negative angle does the
+  opposite. Arches, bridges and sideways holes have both.
+- **Overhangs close to the bed.** The bottom 1 mm is flat and the cone builds up
+  above it: over about 10 mm for a part 100 mm wide at 15 degrees, and about
+  40 mm at -15 degrees.
+- **Anything that starts in mid-air**, such as a part that hangs down.
+
+For those, use flat layers with `supports: "bed"`, turn the part, or split it.
+
+## A real print
+
+<img src="https://melt3d.eu/assets/product/booth-toolhead-printing-800.webp" width="400" alt="A pink dinosaur part-way through a print on the Melta MK1. Its top layer slopes down from the middle of the back to the tail and the head.">
+
+A non-planar print in progress on Melt3D's own printer, the Melta MK1, whose
+long nozzle is made for sloped layers. There are no published test prints from
+other printers yet. Start with a small part, check the G-code in a viewer and
+stay with the first print.
 
 ## Behaviour
 
