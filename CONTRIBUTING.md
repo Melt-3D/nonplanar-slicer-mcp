@@ -13,5 +13,6 @@ Set `MELT3D_API_URL` to use another server instead of
 
 Releasing: bump the version in `package.json`, `src/server.ts` (`VERSION`)
 and `server.json` (both places), merge, then tag main with `v<version>` and
-push the tag. `.github/workflows/publish.yml` publishes to npm and the MCP
-Registry.
+push the tag. `.github/workflows/publish.yml` stages the version on npm. Approve
+it there with 2FA (the package's Staged Packages tab), which publishes it, then
+run `gh workflow run publish.yml --ref main` to list it on the MCP Registry.

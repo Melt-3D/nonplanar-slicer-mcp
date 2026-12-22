@@ -1,21 +1,28 @@
 name: Publish
 
-# Publishes @melt3d/nonplanar-slicer-mcp to npm and lists it on the MCP
-# Registry (server.json) when a tag `v<version>` is pushed. The version must
-# match package.json, server.json (both places) and VERSION in src/server.ts:
-# bump them, merge, then tag main.
+# Releases @melt3d/nonplanar-slicer-mcp in two runs, with a maintainer's
+# approval between them. The version must match package.json, server.json
+# (both places) and VERSION in src/server.ts: bump them, merge, then tag main.
 #
 #   git tag v0.2.0 && git push origin v0.2.0
 #
-# It can also be run by hand (Actions, Publish, Run workflow) on main, for
-# the version package.json names. A version already on npm is not published
-# again, so a run that failed after npm, or a version published by hand,
-# still gets its MCP Registry listing.
+# 1. The tag's run stages the version on npm, where it is not public yet.
+# 2. A maintainer approves it with 2FA, on npmjs.com (the package's Staged
+#    Packages tab) or with `npm stage approve <stage-id>`. That publishes it.
+# 3. A run by hand on main lists it on the MCP Registry (server.json), which
+#    only takes versions that are public on npm:
+#
+#   gh workflow run publish.yml --ref main
+#
+# A run by hand works on the version package.json names. It stages a version
+# npm does not have, and lists one it has.
 #
 # npm: trusted publishing (OIDC), so no npm token is stored. The package's
 # settings on npmjs.com name this workflow as its trusted publisher (GitHub
 # Actions, Melt-3D/nonplanar-slicer-mcp, publish.yml). npm allows it only on
 # GitHub-hosted runners, and attaches provenance since the repo is public.
+# This workflow only stages versions, so a pushed tag alone never puts one in
+# front of users.
 #
 # MCP Registry: `mcp-publisher login github-oidc` proves the workflow runs in
 # a Melt-3D repository, which owns the io.github.Melt-3D/ namespace.
@@ -44,8 +51,8 @@ jobs:
         with:
           node-version: 22
           registry-url: https://registry.npmjs.org
-      # Trusted publishing needs npm 11.5.1 or later; Node 22 ships 10.
-      - run: npm install -g npm@11.6.2
+      # `npm stage` needs npm 11.15.0 or later; Node 22 ships 10.
+      - run: npm install -g npm@11.21.3
 
       - name: Every file names the same version, and the tag names it too
         run: |
@@ -62,16 +69,21 @@ jobs:
 
       - run: npm ci
       - run: npm test
-      - name: Publish to npm, unless this version is there already
+      - name: Stage it on npm, unless this version is public there already
+        id: npm
         run: |
           version="$(node -p "require('./package.json').version")"
           if npm view "@melt3d/nonplanar-slicer-mcp@$version" version >/dev/null 2>&1; then
-            echo "$version is on npm already: not published again"
+            echo "$version is on npm already: not staged again"
+            echo "public=true" >> "$GITHUB_OUTPUT"
           else
-            npm publish --access public
+            npm stage publish --access public
+            echo "public=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::$version is staged on npm. Approve it there, then run this workflow by hand on main to list it on the MCP Registry."
           fi
 
-      - name: List it on the MCP Registry
+      - name: List it on the MCP Registry, once it is public on npm
+        if: steps.npm.outputs.public == 'true'
         run: |
           curl -fsSL "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz" \
             | tar xz mcp-publisher
