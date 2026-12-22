@@ -1,8 +1,8 @@
 # @melt3d/nonplanar-slicer-mcp
 
-An [MCP](https://modelcontextprotocol.io) server for non-planar (nonplanar)
-3D printing: it slices STL models into gcode, with conical layers that print
-overhangs without supports.
+A 3D printing [MCP](https://modelcontextprotocol.io) server for non-planar
+(nonplanar) slicing: it turns STL models into gcode, with conical layers that
+print overhangs without supports.
 
 It lets AI agents (Claude, Cursor, VS Code and other MCP clients) slice for
 FDM 3D printers, on Melt3D's servers, through the
