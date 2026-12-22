@@ -1,8 +1,11 @@
 # @melt3d/nonplanar-slicer-mcp
 
-An [MCP](https://modelcontextprotocol.io) server that lets AI agents (Claude,
-Cursor, VS Code and other MCP clients) slice 3D models into G-code for FDM 3D
-printers, on Melt3D's servers, through the
+An [MCP](https://modelcontextprotocol.io) server for non-planar (nonplanar)
+3D printing: it slices STL models into gcode, with conical layers that print
+overhangs without supports.
+
+It lets AI agents (Claude, Cursor, VS Code and other MCP clients) slice for
+FDM 3D printers, on Melt3D's servers, through the
 [Melt3D Slicer API](https://melt3d.eu/api): the most advanced nonplanar
 slicing. Besides flat layers, it slices **conical layers**, which print
 overhangs leaning outwards (or inwards) without support: the server bends the
