@@ -73,7 +73,8 @@ const MAX_WAIT_SECS = 30;
  * one Idempotency-Key for every attempt, so a retry is never billed twice.
  */
 export async function slice(request: SliceRequest, wait = sleep): Promise<Sliced> {
-    const url = new URL('/v1/slices', request.apiUrl);
+    // Relative to the address with its path: a pull request's staging server is at <host>/pr-N.
+    const url = new URL('v1/slices', request.apiUrl.replace(/\/*$/, '/'));
     url.searchParams.set('filename', request.filename);
     for (const [name, value] of Object.entries(request.settings)) {
         if (value !== undefined) url.searchParams.set(name, String(value));

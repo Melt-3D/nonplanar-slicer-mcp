@@ -120,6 +120,18 @@ test('slice_model writes the G-code beside the model and says what it is', async
     }
 });
 
+test('an API address with a path keeps it', async () => {
+    const api = await fakeApi([gcode(), gcode()]);
+    try {
+        for (const apiUrl of [`${api.url}/pr-7`, `${api.url}/pr-7/`]) {
+            await slice({ apiUrl, apiKey: 'm3d_live_x', stl: Buffer.from('solid\n'), filename: 'a.stl', settings: {} });
+        }
+        assert.deepEqual(api.seen.map(({ url }) => url), ['/pr-7/v1/slices?filename=a.stl', '/pr-7/v1/slices?filename=a.stl']);
+    } finally {
+        api.close();
+    }
+});
+
 test('conical layers are asked for, and their G-code is called nonplanar', async () => {
     const api = await fakeApi([gcode('mapped')]);
     try {

@@ -9,7 +9,9 @@ It wraps `POST /v1/slices`, described at
 change to that route's contract comes here too.
 
 Set `MELT3D_API_URL` to use another server instead of
-`https://api.melt3d.eu`, such as a local meltslicer-server.
+`https://api.melt3d.eu`, such as a local meltslicer-server, or a staging one
+on our tailnet: `https://api.internal.melt3d.eu` for Melt-3D/SlicerServer's
+`main`, and `https://api.internal.melt3d.eu/pr-N` for its pull request N.
 
 Releasing: bump the version in `package.json`, `src/server.ts` (`VERSION`)
 and `server.json` (both places), merge, then tag main with `v<version>` and
