@@ -21,36 +21,14 @@ conversation.
 | Tool | What it does |
 |---|---|
 | `slice_model` | Slices an STL file into a G-code file. Layers: `layers` (`planar` or `conical`) and `cone_angle` (degrees, 5 to 85 either way). Settings: `engine` (PrusaSlicer, CuraEngine, OrcaSlicer), `layer_height`, `first_layer_height`, `perimeters`, `infill_density`, `infill_pattern`, `nozzle_temp`, `bed_temp`, `brim_width`, `supports`, `bed_origin` |
-| `slicer_settings` | Describes the settings, the key kinds, the limits and where pricing is |
-
-## Price
-
-| | Per slice |
-|---|---|
-| Flat layers | 0.10 EUR |
-| Conical layers | 0.20 EUR |
-
-New accounts start with 1 EUR of free credit, no card needed: 10 flat slices
-or 5 conical ones. Refused and failed slices are free. Current prices are at
-[melt3d.eu/api](https://melt3d.eu/api#pricing).
-
-## Getting a key
-
-A person has to do this once, in a browser. There is no API for creating keys.
-
-1. Sign in or create an account at
-   [auth.melt3d.eu/developers](https://auth.melt3d.eu/developers).
-2. Accept the [API terms](https://melt3d.eu/api/terms). The free credit starts
-   here.
-3. Create a key and copy it: it starts with `m3d_live_` and is shown once.
-4. Set it as `MELT3D_API_KEY`, as under Setup.
+| `slicer_settings` | Describes the settings, what the printer needs and the limits |
 
 ## Setup
 
-Claude Code:
+It is free, and needs no account and no API key. Claude Code:
 
 ```sh
-claude mcp add meltslicer --env MELT3D_API_KEY=m3d_live_… -- npx -y @melt3d/nonplanar-slicer-mcp
+claude mcp add meltslicer -- npx -y @melt3d/nonplanar-slicer-mcp
 ```
 
 Claude Desktop, Cursor and other clients that read an `mcpServers` config:
@@ -60,8 +38,7 @@ Claude Desktop, Cursor and other clients that read an `mcpServers` config:
   "mcpServers": {
     "meltslicer": {
       "command": "npx",
-      "args": ["-y", "@melt3d/nonplanar-slicer-mcp"],
-      "env": { "MELT3D_API_KEY": "m3d_live_…" }
+      "args": ["-y", "@melt3d/nonplanar-slicer-mcp"]
     }
   }
 }
@@ -69,7 +46,28 @@ Claude Desktop, Cursor and other clients that read an `mcpServers` config:
 
 Then ask, for example: "Slice ~/models/bracket.stl at 0.2 mm layers with 20%
 gyroid infill", or "Slice ~/models/vase.stl in conical layers at 30 degrees so
-its overhang prints without support."
+its overhang prints without support." It goes well with an agent that models:
+"Design a wall hook for a 20 mm pipe, export it as STL and slice it."
+
+## Limits, and a key to raise them
+
+| | Slices at once | Requests a minute |
+|---|---|---|
+| Without a key, per network address | 2 | 20 |
+| Per key | 4 | 120 |
+
+A key is free too. A person creates it once, in a browser: sign in at
+[auth.melt3d.eu/developers](https://auth.melt3d.eu/developers), accept the
+terms, and copy the key, which is shown once. Then set it as `MELT3D_API_KEY`:
+
+```sh
+claude mcp add meltslicer --env MELT3D_API_KEY=m3d_live_… -- npx -y @melt3d/nonplanar-slicer-mcp
+```
+
+Use the API for anything, commercial work included, and build it into your own
+products. The [API terms](https://melt3d.eu/api/terms), which apply with and
+without a key, rule out only a few things, such as reselling the API on its
+own.
 
 ## Which printers it works with
 
@@ -88,9 +86,8 @@ to you:
   the print, so your end G-code must lift the nozzle above the part before it
   moves sideways, as the generic one does.
 - **Position on the bed.** The STL's X and Y are used as bed coordinates. A
-  model that reaches below 0 in either, such as one centred on 0,0, is refused
-  and not billed. Move it first: to 110,110 for the middle of a 220 x 220 mm
-  bed. If your printer has 0,0 in the middle of its bed, as delta printers do,
+  model that reaches below 0 in either, such as one centred on 0,0, is refused.
+  Move it first: to 110,110 for the middle of a 220 x 220 mm bed. If your printer has 0,0 in the middle of its bed, as delta printers do,
   set `bed_origin` to `center`, and the position is not checked.
 - **Bed size and height.** Check that the part fits: the API does not know how
   far your bed reaches. Only OrcaSlicer with flat
@@ -169,7 +166,6 @@ stay with the first print.
   `output_path` says otherwise, and an existing file is replaced only with
   `overwrite: true`.
 - A busy server (503) or a rate limit (429) is retried up to three times,
-  as `Retry-After` says, with one `Idempotency-Key`: a retry is never billed
-  twice.
-- Refusals reach the agent in the API's own words, such as a spending cap
-  reached or a setting out of range.
+  as `Retry-After` says.
+- Refusals reach the agent in the API's own words, such as a setting out
+  of range.

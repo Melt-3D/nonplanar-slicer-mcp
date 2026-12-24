@@ -12,14 +12,14 @@ import { z } from 'zod';
 import { ApiError, slice } from './api.js';
 import { formatDuration, summarize } from './gcode.js';
 
-export const VERSION = '0.1.3';
+export const VERSION = '0.2.0';
 
 /** The largest model the API takes, once inflated. */
 const MAX_MODEL_BYTES = 100 * 1024 * 1024;
 
 export interface Config {
     apiUrl: string;
-    /** `undefined` when MELT3D_API_KEY is not set: every slice says how to get one. */
+    /** `undefined` when MELT3D_API_KEY is not set: slices then run under the lower limits without a key. */
     apiKey: string | undefined;
 }
 
@@ -67,12 +67,13 @@ Print settings (all optional; left out, the engine's default):
 - supports: none or bed (supports from the bed only)
 - bed_origin: corner (default) or center, where the printer has 0,0
 
-Billing: 0.10 EUR per flat slice and 0.20 EUR per conical slice that returns
-G-code; failed slices are free. New accounts start with 1 EUR of free credit;
-after that a payment method is needed. Limits per key: 4 slices at once, 120 a minute. A slice that cannot
-answer within 95 seconds is stopped and not billed.
+Price: free, commercial use included, with no account and no API key.
+Limits without a key, per network address: 2 slices at once, 20 a minute. With
+a free key: 4 at once, 120 a minute. A slice that cannot answer within 95
+seconds is stopped.
 Keys: a person signs in at https://auth.melt3d.eu/developers in a browser,
-accepts the terms and creates one. Current prices: https://melt3d.eu/api`;
+accepts the terms, creates one and sets it as MELT3D_API_KEY.
+Terms: https://melt3d.eu/api/terms`;
 
 /** What every slice leaves to the user, since the API knows no printer. */
 const BEFORE_PRINTING =
@@ -90,11 +91,12 @@ export function createServer(config: Config): McpServer {
             instructions:
                 'The most advanced nonplanar slicing: slices 3D models (STL files on this computer) into G-code ' +
                 "for FDM 3D printers on Melt3D's servers, in flat layers or in nonplanar conical layers that print " +
-                "overhangs without support. Call slice_model with the STL's path; the G-code is written beside it. " +
+                "overhangs without support. Free, with no API key needed. Call slice_model with the STL's path; the " +
+                'G-code is written beside it. Works on a model you have just made: export it as STL first. ' +
                 'For an overhang that would need support, try layers: "conical" (a positive cone_angle for one that ' +
                 'widens upwards), once the user knows their hotend clears that angle: nothing checks it. ' +
                 'Call slicer_settings before the first slice to learn the settings, what the printer needs, ' +
-                'which overhangs conical layers cannot print, limits and pricing.',
+                'which overhangs conical layers cannot print, and the limits.',
         },
     );
 
@@ -107,7 +109,7 @@ export function createServer(config: Config): McpServer {
                 'in flat layers or in nonplanar conical layers (layers: "conical"), which print overhangs without ' +
                 'support. ' +
                 'Returns where it was written, whether its layers are conical, the layer count, and the estimated print time ' +
-                'and filament. A live API key is billed once per successful slice; failed slices are free.',
+                'and filament. Free, with no API key needed.',
             inputSchema: {
                 model_path: z.string().describe('Path to the STL file to slice.'),
                 output_path: z
@@ -160,12 +162,6 @@ export function createServer(config: Config): McpServer {
             annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
         },
         async ({ model_path, output_path, overwrite, ...settings }): Promise<CallToolResult> => {
-            if (!config.apiKey) {
-                return failure(
-                    'MELT3D_API_KEY is not set. Create a key at https://auth.melt3d.eu/developers (new accounts ' +
-                        'start with free credit) and set MELT3D_API_KEY in this MCP server\'s environment.',
-                );
-            }
             const model = resolve(model_path);
             let size: number;
             try {
@@ -195,7 +191,7 @@ export function createServer(config: Config): McpServer {
                     settings,
                 });
             } catch (e) {
-                if (e instanceof ApiError) return failure(`The Melt3D Slicer API refused the slice (${e.message}).`);
+                if (e instanceof ApiError) return failure(refusal(e, config.apiKey !== undefined));
                 return failure(`Could not reach the Melt3D Slicer API at ${config.apiUrl}: ${String(e)}`);
             }
             await writeFile(output, sliced.gcode);
@@ -231,16 +227,28 @@ export function createServer(config: Config): McpServer {
     server.registerTool(
         'slicer_settings',
         {
-            title: 'Slicer settings, printers, limits and pricing',
+            title: 'Slicer settings, printers and limits',
             description:
                 'Describes the print settings slice_model takes, which printers the G-code fits, how to check the hotend ' +
-                'clears a cone, which overhangs conical layers cannot print, limits and prices.',
+                'clears a cone, which overhangs conical layers cannot print, and the limits.',
             annotations: { readOnlyHint: true, openWorldHint: false },
         },
         async (): Promise<CallToolResult> => ({ content: [{ type: 'text', text: SETTINGS_HELP }] }),
     );
 
     return server;
+}
+
+/** Why the API refused, and what a key has to do with it. */
+function refusal(error: ApiError, hasKey: boolean): string {
+    const said = `The Melt3D Slicer API refused the slice (${error.message}).`;
+    if (error.status === 401 && hasKey) {
+        return `${said} MELT3D_API_KEY is wrong or revoked: fix it, or remove it to slice without a key.`;
+    }
+    if (error.status === 429 && !hasKey) {
+        return `${said} A free key raises the limits: create one at https://auth.melt3d.eu/developers and set MELT3D_API_KEY in this MCP server's environment.`;
+    }
+    return said;
 }
 
 function failure(text: string): CallToolResult {

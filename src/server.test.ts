@@ -58,7 +58,7 @@ const problem = (status: number, code: string, detail: string, retryAfter?: numb
         })
         .end(JSON.stringify({ status, code, detail }));
 
-async function connect(apiUrl: string, apiKey: string | undefined = 'm3d_live_x'): Promise<Client> {
+async function connect(apiUrl: string, apiKey?: string): Promise<Client> {
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
     await createServer({ apiUrl, apiKey }).connect(serverSide);
     const client = new Client({ name: 'test', version: '0' });
@@ -85,7 +85,7 @@ test('summarizes what the engines write in comments', () => {
 test('slice_model writes the G-code beside the model and says what it is', async () => {
     const api = await fakeApi([gcode()]);
     try {
-        const client = await connect(api.url);
+        const client = await connect(api.url, 'm3d_live_x');
         const path = await model();
         const result = await client.callTool({ name: 'slice_model', arguments: { model_path: path, layer_height: 0.2, engine: 'prusaslicer' } });
         assert.equal(result.isError, undefined, text(result));
@@ -110,7 +110,6 @@ test('slice_model writes the G-code beside the model and says what it is', async
         assert.equal(url.searchParams.get('layer_height'), '0.2');
         assert.equal(url.searchParams.get('filename'), 'bracket.stl');
         assert.equal(request.headers.authorization, 'Bearer m3d_live_x');
-        assert.ok(request.headers['idempotency-key']);
         assert.equal(request.body.toString(), 'solid bracket\nendsolid bracket\n');
 
         const again = await client.callTool({ name: 'slice_model', arguments: { model_path: path } });
@@ -142,23 +141,54 @@ test('conical layers are asked for, and their G-code is called nonplanar', async
 
 test('the API says why it refused, and the agent hears it', async () => {
     const api = await fakeApi([
-        problem(402, 'payment-required', "This API key's account used its free credit. Add a payment method."),
+        problem(422, 'engine-failed', 'The model could not be sliced: it is outside the bed.'),
     ]);
     try {
         const client = await connect(api.url);
         const result = await client.callTool({ name: 'slice_model', arguments: { model_path: await model() } });
         assert.equal(result.isError, true);
-        assert.match(text(result), /free credit/);
+        assert.match(text(result), /outside the bed/);
     } finally {
         api.close();
     }
 });
 
-test('without a key, the agent is told where to get one', async () => {
-    const client = await connect('http://127.0.0.1:9', '');
-    const result = await client.callTool({ name: 'slice_model', arguments: { model_path: await model() } });
-    assert.equal(result.isError, true);
-    assert.match(text(result), /auth\.melt3d\.eu\/developers/);
+test('slices without a key, sending none', async () => {
+    const api = await fakeApi([gcode()]);
+    try {
+        const client = await connect(api.url);
+        const result = await client.callTool({ name: 'slice_model', arguments: { model_path: await model() } });
+        assert.equal(result.isError, undefined, text(result));
+        assert.equal(api.seen[0].headers.authorization, undefined);
+    } finally {
+        api.close();
+    }
+});
+
+test('a key the API refuses is named, with the way on without one', async () => {
+    const api = await fakeApi([problem(401, 'signed-out', 'This API key is not valid.')]);
+    try {
+        const client = await connect(api.url, 'm3d_live_x');
+        const result = await client.callTool({ name: 'slice_model', arguments: { model_path: await model() } });
+        assert.equal(result.isError, true);
+        assert.match(text(result), /MELT3D_API_KEY is wrong or revoked/);
+    } finally {
+        api.close();
+    }
+});
+
+test('past the limits without a key, the agent hears that a free one raises them', async () => {
+    // Retry-After of a hundredth of a second: the three attempts are not waited for.
+    const limited = problem(429, 'rate-limited', 'Too many requests.', 0.01);
+    const api = await fakeApi([limited, limited, limited]);
+    try {
+        const client = await connect(api.url);
+        const result = await client.callTool({ name: 'slice_model', arguments: { model_path: await model() } });
+        assert.equal(result.isError, true);
+        assert.match(text(result), /auth\.melt3d\.eu\/developers/);
+    } finally {
+        api.close();
+    }
 });
 
 test('only STL files are sent', async () => {
@@ -169,7 +199,7 @@ test('only STL files are sent', async () => {
     assert.match(text(result), /not an STL/);
 });
 
-test('a busy or rate-limited answer is retried with the same Idempotency-Key', async () => {
+test('a busy or rate-limited answer is retried', async () => {
     const api = await fakeApi([problem(503, 'busy', 'busy', 1), problem(429, 'rate-limited', 'slow down', 1), gcode()]);
     const waits: number[] = [];
     try {
@@ -181,8 +211,6 @@ test('a busy or rate-limited answer is retried with the same Idempotency-Key', a
         );
         assert.equal(sliced.attempts, 3);
         assert.deepEqual(waits, [1000, 1000], 'waits as Retry-After says');
-        const keys = new Set(api.seen.map((s) => s.headers['idempotency-key']));
-        assert.equal(keys.size, 1, 'billed once however many times it is sent');
     } finally {
         api.close();
     }
