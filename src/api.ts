@@ -2,7 +2,6 @@
 // (the guide at https://api.melt3d.eu/llms.txt, the OpenAPI description at
 // https://api.melt3d.eu/v1/openapi.json).
 
-import { randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
 
@@ -30,7 +29,8 @@ export interface SliceSettings {
 
 export interface SliceRequest {
     apiUrl: string;
-    apiKey: string;
+    /** Raises the limits. Without one, the API counts requests by network address. */
+    apiKey: string | undefined;
     stl: Uint8Array;
     filename: string;
     settings: SliceSettings;
@@ -40,7 +40,7 @@ export interface Sliced {
     gcode: string;
     /** Always printable: `full` for flat layers, `mapped` for conical ones. */
     kind: string;
-    /** Requests the key may still make this minute, if the server said. */
+    /** Requests this caller may still make this minute, if the server said. */
     rateLimitRemaining?: number;
     /** How many times the request was sent. */
     attempts: number;
@@ -68,10 +68,7 @@ const ATTEMPTS = 3;
 /** The longest wait between attempts, whatever Retry-After says. */
 const MAX_WAIT_SECS = 30;
 
-/**
- * Slices `request.stl`. Retries what the server says may succeed later, with
- * one Idempotency-Key for every attempt, so a retry is never billed twice.
- */
+/** Slices `request.stl`. Retries what the server says may succeed later. */
 export async function slice(request: SliceRequest, wait = sleep): Promise<Sliced> {
     const url = new URL('/v1/slices', request.apiUrl);
     url.searchParams.set('filename', request.filename);
@@ -79,11 +76,10 @@ export async function slice(request: SliceRequest, wait = sleep): Promise<Sliced
         if (value !== undefined) url.searchParams.set(name, String(value));
     }
     const body = await gzipAsync(request.stl);
-    const idempotencyKey = randomUUID();
     let last: unknown;
     for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
         try {
-            return { ...(await send(url, request.apiKey, body, idempotencyKey)), attempts: attempt };
+            return { ...(await send(url, request.apiKey, body)), attempts: attempt };
         } catch (e) {
             last = e;
             const network = !(e instanceof ApiError);
@@ -97,17 +93,15 @@ export async function slice(request: SliceRequest, wait = sleep): Promise<Sliced
 
 async function send(
     url: URL,
-    apiKey: string,
+    apiKey: string | undefined,
     body: Buffer,
-    idempotencyKey: string,
 ): Promise<Omit<Sliced, 'attempts'>> {
     const response = await fetch(url, {
         method: 'POST',
         headers: {
-            Authorization: `Bearer ${apiKey}`,
+            ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
             'Content-Type': 'model/stl',
             'Content-Encoding': 'gzip',
-            'Idempotency-Key': idempotencyKey,
             'User-Agent': 'nonplanar-slicer-mcp',
         },
         // A view fetch's types take: Node's Buffer may sit on a shared buffer.
